@@ -2,6 +2,8 @@
 
 # AWS CLI v2
 
+> Fork of [dariogriffo/awscli-debian](https://github.com/dariogriffo/awscli-debian) (MIT); the original packaging is by Dario Griffo. Served at [deb.gaofn.xyz](https://deb.gaofn.xyz) for Debian 12 (bookworm) and 13 (trixie).
+
 **Universal Command Line Interface for Amazon Web Services**
 
 ![GitHub License](https://img.shields.io/github/license/aws/aws-cli)

@@ -1,10 +1,10 @@
 Source: awscli
 Section: admin
 Priority: optional
-Maintainer: Dario Griffo <dariogriffo@gmail.com>
+Maintainer: Fengnan Gao <gao.fengnan@gmail.com>
 Homepage: https://aws.amazon.com/cli/
 Package: awscli
-Version: awscli_VERSION-BUILD_VERSION~griffo
+Version: awscli_VERSION-BUILD_VERSION~gaofn
 Architecture: SUPPORTED_ARCHITECTURES
 Depends: AWSCLI_DEPENDS
 Description: Unified command line interface to Amazon Web Services (v2)
