@@ -1,0 +1,22 @@
+# .deb Packages
+*.deb
+
+# Upstream downloads (zips and their PGP signatures)
+*.zip
+*.zip.sig
+
+# Source packages
+*.dsc
+*.orig.tar.gz
+*.debian.tar.xz
+
+# Downloaded / extracted upstream release artifacts
+awscli-exe-linux-*/
+awscli-*/
+aws-cli-*/
+/usr/
+/DEBIAN/
+/t/
+
+.idea/*
+.DS_Store

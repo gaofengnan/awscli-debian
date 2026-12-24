@@ -1,0 +1,80 @@
+name: Check for new AWS CLI release
+
+on:
+  schedule:
+    - cron: "5 * * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: check-upstream
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write   # required to dispatch release.yml
+
+jobs:
+  check:
+    name: Compare upstream vs published
+    runs-on: ubuntu-latest
+    steps:
+      - name: Detect and dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          UPSTREAM_GIT="https://github.com/aws/aws-cli.git"
+          VERSION_INPUT="awscli_version"
+
+          # aws/aws-cli publishes no stable GitHub releases (only the
+          # "-credsd-preview" prereleases), so releases/latest 404s. Read the
+          # git tags instead (one ls-remote; there are thousands of tags, v1's
+          # included) and take the highest plain 2.x.y.
+          up_ver=$(git ls-remote --tags --refs "$UPSTREAM_GIT" \
+            | sed 's#.*refs/tags/##' \
+            | grep -E '^2\.[0-9]+\.[0-9]+$' \
+            | sort -V \
+            | tail -n1)
+          if [ -z "$up_ver" ]; then
+            echo "Could not read any stable 2.x.y tag from ${UPSTREAM_GIT}; aborting."
+            exit 1
+          fi
+          echo "Upstream: ${up_ver}"
+
+          # Our latest published release is "<ver>+<build>"; 404 -> empty -> build it.
+          ours=$(gh api "repos/${GH_REPO}/releases/latest" -q .tag_name 2>/dev/null || echo "")
+          ours_ver="${ours%%+*}"
+          echo "Ours: ${ours:-<none>} -> ${ours_ver:-<none>}"
+
+          # Only move forward: dispatch when upstream is strictly newer than ours.
+          if [ -n "$ours_ver" ]; then
+            newest=$(printf '%s\n%s\n' "$up_ver" "$ours_ver" | sort -V | tail -n1)
+            if [ "$newest" = "$ours_ver" ]; then
+              echo "Up to date (ours ${ours_ver} >= upstream ${up_ver})."
+              exit 0
+            fi
+          fi
+
+          # AWS uploads the bundles about 40 minutes after tagging: wait until
+          # both architectures' zips and signatures are there.
+          for a in x86_64 aarch64; do
+            for f in "awscli-exe-linux-${a}-${up_ver}.zip" "awscli-exe-linux-${a}-${up_ver}.zip.sig"; do
+              if ! curl -fsI "https://awscli.amazonaws.com/${f}" >/dev/null; then
+                echo "${f} is not published yet; trying again next tick."
+                exit 0
+              fi
+            done
+          done
+
+          # Don't dispatch a duplicate while a build is already running/queued.
+          active=$(gh run list --workflow=release.yml --json status \
+            -q '[.[] | select(.status == "in_progress" or .status == "queued")] | length')
+          if [ "$active" -gt 0 ]; then
+            echo "A release.yml run is already active ($active); skipping this tick."
+            exit 0
+          fi
+
+          echo "New release detected: ${ours_ver:-<none>} -> ${up_ver}. Dispatching build."
+          gh workflow run release.yml -f "${VERSION_INPUT}=${up_ver}" -f build_version=1 -f architecture=all

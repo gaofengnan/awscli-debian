@@ -1,0 +1,107 @@
+name: Build AWS CLI for Debian
+
+on:
+  workflow_dispatch:
+    inputs:
+      awscli_version:
+        description: The version of AWS CLI to build (e.g. 2.44.8).
+        type: string
+        required: true
+      build_version:
+        description: The build version.
+        type: string
+        required: true
+      architecture:
+        description: Architecture to build (amd64, arm64, or 'all' for all architectures)
+        type: choice
+        default: 'all'
+        options:
+          - 'all'
+          - 'amd64'
+          - 'arm64'
+
+permissions:
+  contents: write
+
+# One build at a time in this repo: a manual dispatch and an automatic one
+# (check-upstream.yml, or upstream_watch.py on the mirror) queue instead of
+# racing each other for the same release tag.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build-awscli:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout awscli-debian
+        uses: actions/checkout@v4
+
+      - name: Validate upstream license permits paid distribution
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./validate_license.sh ${{ inputs.awscli_version }}
+
+      - name: Install gnupg and unzip
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gnupg unzip
+
+      - name: Build AWS CLI
+        run: ./build.sh ${{ inputs.awscli_version }} ${{ inputs.build_version }} ${{ inputs.architecture }}
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: artifact
+          path: awscli_*.deb
+
+  build-src:
+    name: Build Source Packages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout awscli-debian
+        uses: actions/checkout@v4
+
+      - name: Install dpkg-dev and tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dpkg-dev devscripts wget ca-certificates
+
+      - name: Build source packages
+        run: ./build_src.sh ${{ inputs.awscli_version }} ${{ inputs.build_version }}
+
+      - name: Upload source artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-artifact
+          path: |
+            awscli_*.dsc
+            awscli_*.orig.tar.gz
+            awscli_*.debian.tar.xz
+
+  release-awscli:
+    name: Release AWS CLI for Debian
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    needs: [build-awscli, build-src]
+    steps:
+      - name: Download All Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: artifact
+
+      - name: Download Source Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: source-artifact
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: false
+          files: |
+            awscli_*.deb
+            awscli_*.dsc
+            awscli_*.orig.tar.gz
+            awscli_*.debian.tar.xz
+          name: ${{ inputs.awscli_version }}+${{ inputs.build_version }}
+          tag_name: ${{ inputs.awscli_version }}+${{ inputs.build_version }}
+          fail_on_unmatched_files: true

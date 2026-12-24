@@ -1,0 +1,22 @@
+Source: awscli
+Section: admin
+Priority: optional
+Maintainer: Dario Griffo <dariogriffo@gmail.com>
+Build-Depends: debhelper-compat (= 13), wget, ca-certificates, gnupg, unzip
+Standards-Version: 4.6.2
+Homepage: https://aws.amazon.com/cli/
+Rules-Requires-Root: no
+
+Package: awscli
+Architecture: amd64 arm64
+Depends: ${misc:Depends}, libc6 (>= 2.17), groff-base, less
+Description: Unified command line interface to Amazon Web Services (v2)
+ The AWS CLI provides direct access to the public APIs of AWS services.
+ You can explore a service's capabilities with the AWS CLI and write shell
+ scripts to manage your resources. Besides the low-level, API-equivalent
+ commands, many services have higher-level commands (aws s3 cp, aws s3 sync).
+ .
+ This is AWS's own self-contained build of AWS CLI v2 (it bundles its own
+ Python), installed in /usr/lib/awscli. The commands are aws and
+ aws_completer; bash and zsh completions are included. The package keeps
+ the name of Debian's and Ubuntu's awscli, so apt upgrades it in place.

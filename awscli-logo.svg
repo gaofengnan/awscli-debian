@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect x="4" y="14" width="120" height="100" rx="12" fill="#232f3e"/>
+  <rect x="4" y="14" width="120" height="18" rx="12" fill="#37475a"/>
+  <rect x="4" y="24" width="120" height="8" fill="#37475a"/>
+  <circle cx="18" cy="23" r="4" fill="#ff9900"/>
+  <circle cx="31" cy="23" r="4" fill="#8d9ba8"/>
+  <circle cx="44" cy="23" r="4" fill="#8d9ba8"/>
+  <path d="M20 52 L36 64 L20 76" fill="none" stroke="#ff9900" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="44" y="76" font-family="DejaVu Sans Mono, Menlo, monospace" font-size="30" font-weight="bold" fill="#ffffff">aws</text>
+  <rect x="20" y="88" width="40" height="7" rx="3" fill="#8d9ba8"/>
+</svg>

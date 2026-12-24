@@ -1,0 +1,67 @@
+#!/usr/bin/make -f
+DEB_HOST_ARCH ?= $(shell dpkg-architecture -qDEB_HOST_ARCH)
+AWSCLI_VERSION := $(shell dpkg-parsechangelog -S Version | sed 's/[-~].*//')
+AWSCLI_ARCH := $(if $(filter amd64,$(DEB_HOST_ARCH)),x86_64,$(if $(filter arm64,$(DEB_HOST_ARCH)),aarch64,unsupported))
+AWSCLI_RELEASE := awscli-exe-linux-$(AWSCLI_ARCH)-$(AWSCLI_VERSION)
+AWSCLI_URL := https://awscli.amazonaws.com/$(AWSCLI_RELEASE).zip
+# The AWS CLI Team key in debian/upstream/signing-key.asc (from AWS's
+# install guide); see build_debian.sh
+UPSTREAM_KEY_FPR := FB5DB77FD5C118B80511ADA8A6310ACC4672475C
+VERIFY_HOME := $(CURDIR)/debian/gnupg
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+
+override_dh_auto_build:
+	@case "$(DEB_HOST_ARCH)" in \
+		amd64|arm64) ;; \
+		*) echo "Unsupported architecture: $(DEB_HOST_ARCH)"; exit 1 ;; \
+	esac
+	wget -q "$(AWSCLI_URL)" "$(AWSCLI_URL).sig"
+	rm -rf "$(VERIFY_HOME)" && mkdir -m 700 "$(VERIFY_HOME)"
+	gpg --homedir "$(VERIFY_HOME)" --batch --quiet --import debian/upstream/signing-key.asc
+	gpg --homedir "$(VERIFY_HOME)" --batch --status-fd 1 --verify "$(AWSCLI_RELEASE).zip.sig" "$(AWSCLI_RELEASE).zip" 2>/dev/null \
+		| grep -qE '^\[GNUPG:\] VALIDSIG .* $(UPSTREAM_KEY_FPR)$$' \
+		|| { echo "$(AWSCLI_RELEASE).zip does not verify against AWS's signing key $(UPSTREAM_KEY_FPR)"; exit 1; }
+	rm -rf "$(VERIFY_HOME)"
+	unzip -q "$(AWSCLI_RELEASE).zip" -d "$(AWSCLI_RELEASE)"
+	rm -f "$(AWSCLI_RELEASE).zip" "$(AWSCLI_RELEASE).zip.sig"
+	[ -f "$(AWSCLI_RELEASE)/aws/dist/aws" ] || { echo "Unexpected bundle layout: $(AWSCLI_RELEASE)/aws/dist/aws not found"; exit 1; }
+
+# AWS's installer puts aws/dist in /usr/local/aws-cli and symlinks the
+# commands; here it goes to /usr/lib/awscli, with the commands and the
+# completions where Debian's own awscli has them
+override_dh_auto_install:
+	install -d -m 755 debian/awscli/usr/lib debian/awscli/usr/bin debian/awscli/usr/libexec \
+		debian/awscli/usr/share/bash-completion/completions debian/awscli/usr/share/zsh/vendor-completions \
+		debian/awscli/usr/share/doc/awscli
+	cp -r "$(AWSCLI_RELEASE)/aws/dist" debian/awscli/usr/lib/awscli
+	ln -s ../lib/awscli/aws debian/awscli/usr/bin/aws
+	ln -s ../lib/awscli/aws_completer debian/awscli/usr/libexec/aws_completer
+	ln -s ../lib/awscli/aws_completer debian/awscli/usr/bin/aws_completer
+	printf 'complete -C /usr/libexec/aws_completer aws\n' \
+		> debian/awscli/usr/share/bash-completion/completions/aws
+	printf '#compdef aws\n\nautoload -Uz bashcompinit\nbashcompinit -i\n\ncomplete -C /usr/libexec/aws_completer aws\n' \
+		> debian/awscli/usr/share/zsh/vendor-completions/_aws
+	install -m 644 "$(AWSCLI_RELEASE)/aws/THIRD_PARTY_LICENSES" debian/awscli/usr/share/doc/awscli/
+	chmod -R u=rwX,go=rX debian/awscli/usr/lib/awscli
+	chmod 755 debian/awscli/usr/lib/awscli/aws debian/awscli/usr/lib/awscli/aws_completer
+
+override_dh_auto_test:
+
+override_dh_auto_clean:
+	rm -rf awscli-exe-linux-* debian/gnupg || true
+
+# AWS's frozen bundle: keep it byte for byte. Stripping would cut the Python
+# archive PyInstaller appends to aws and aws_completer. The bundled libraries
+# in /usr/lib/awscli are private, so no shlibs/symbols for them; Depends is
+# measured and written out in debian/control.
+override_dh_strip:
+
+override_dh_dwz:
+
+override_dh_shlibdeps:
+
+override_dh_makeshlibs:
